@@ -19,17 +19,23 @@ import {
 
 import { supabase } from "@/lib/supabaseClient";
 
+const RECOVERY_SESSION_KEY = "chipin_password_recovery";
+
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  isPasswordRecovery: boolean;
 
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (
     fullName: string,
     email: string,
     password: string
-  ) => Promise<void>;
+  ) => Promise<{
+    user: User | null;
+    session: Session | null;
+  }>;
   signOut: () => Promise<void>;
   forgotPassword: (email: string) => Promise<void>;
   resetPassword: (password: string) => Promise<void>;
@@ -48,21 +54,34 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(
+    () =>
+      sessionStorage.getItem(RECOVERY_SESSION_KEY) === "true"
+  );
+
   useEffect(() => {
     let mounted = true;
 
-    // Listen for authentication changes
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    } = supabase.auth.onAuthStateChange((event, newSession) => {
       if (!mounted) return;
+
+      if (event === "PASSWORD_RECOVERY") {
+        sessionStorage.setItem(RECOVERY_SESSION_KEY, "true");
+        setIsPasswordRecovery(true);
+      }
+
+      if (event === "SIGNED_OUT") {
+        sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+        setIsPasswordRecovery(false);
+      }
 
       setSession(newSession);
       setUser(newSession?.user ?? null);
       setLoading(false);
     });
 
-    // Restore the existing session
     supabase.auth.getSession().then(({ data, error }) => {
       if (!mounted) return;
 
@@ -82,6 +101,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const signIn = async (email: string, password: string) => {
+    sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+    setIsPasswordRecovery(false);
+
     await authSignIn(email, password);
   };
 
@@ -90,11 +112,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
     email: string,
     password: string
   ) => {
-    await authSignUp(fullName, email, password);
+    return await authSignUp(fullName, email, password);
   };
 
   const signOut = async () => {
     await authSignOut();
+
+    sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+    setIsPasswordRecovery(false);
   };
 
   const forgotPassword = async (email: string) => {
@@ -103,6 +128,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const resetPassword = async (password: string) => {
     await authResetPassword(password);
+
+    sessionStorage.removeItem(RECOVERY_SESSION_KEY);
+    setIsPasswordRecovery(false);
   };
 
   return (
@@ -111,6 +139,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         user,
         session,
         loading,
+        isPasswordRecovery,
         signIn,
         signUp,
         signOut,
@@ -123,7 +152,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 }
 
-// Custom hook to access authentication context
 export function useAuth() {
   const context = useContext(AuthContext);
 
