@@ -13,6 +13,9 @@ import LoginPage from "./features/auth/pages/LoginPage";
 import SignupPage from "./features/auth/pages/SignupPage";
 import ForgotPasswordPage from "./features/auth/pages/ForgotPasswordPage";
 import ResetPasswordPage from "./features/auth/pages/ResetPasswordPage";
+import GroupsPage from "./features/groups/pages/GroupsPage";
+import GroupDetailsPage from "./features/groups/pages/GroupDetailsPage";
+import AcceptInvitationPage from "./features/groups/pages/AcceptInvitationPage";
 
 import ProtectedRoute from "./features/auth/components/ProtectedRoute";
 import PublicRoute from "./features/auth/components/PublicRoute";
@@ -31,15 +34,20 @@ function App() {
         {/* Password recovery route */}
         <Route path="/reset-password" element={<ResetPasswordPage />} />
 
+        {/* Protected routes without the main application layout */}
+        <Route element={<ProtectedRoute />}>
+          <Route
+            path="/invitations/accept"
+            element={<AcceptInvitationPage />}
+          />
+        </Route>
+        
         {/* Protected application routes */}
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/" element={<Dashboard />} />
-
-            <Route
-              path="/groups"
-              element={<div>Groups coming soon.</div>}
-            />
+            <Route path="/groups" element={<GroupsPage />} />
+            <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
 
             <Route
               path="/expenses"

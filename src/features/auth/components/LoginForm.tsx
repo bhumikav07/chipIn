@@ -33,7 +33,9 @@ export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
 
-  const from = location.state?.from?.pathname || "/";
+  const from = location.state?.from
+  ? `${location.state.from.pathname}${location.state.from.search || ""}${location.state.from.hash || ""}`
+  : "/";
 
   const {
     register,
