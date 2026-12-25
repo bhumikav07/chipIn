@@ -267,8 +267,9 @@ begin
         raise exception 'Only the group owner can remove members.';
     end if;
 
-    if target_user_id = (select auth.uid()) then
-        raise exception 'The group owner cannot remove themselves. Transfer ownership or delete the group instead.';
+    if target_user_id is null
+        or target_user_id = (select auth.uid()) then
+        raise exception 'Invalid target member.';
     end if;
 
     delete from public.group_members
@@ -281,7 +282,6 @@ end;
 $$;
 
 
--- 7. Leave a group (member only)
 create or replace function public.leave_group(
     target_group_id uuid
 )
@@ -289,10 +289,10 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $function$
 declare
     current_user_id uuid;
-    current_role text;
+    removed_user_id uuid;
 begin
     current_user_id := (select auth.uid());
 
@@ -300,39 +300,35 @@ begin
         raise exception 'Authentication required.';
     end if;
 
-    -- Lock the group first to serialize membership changes.
+    -- Lock the group before checking membership and ownership.
     perform 1
     from public.groups g
     where g.id = target_group_id
     for update;
 
     if not found then
-        return false;
+        raise exception 'Group not found.';
     end if;
 
-    select gm.role
-    into current_role
-    from public.group_members gm
-    where gm.group_id = target_group_id
-      and gm.user_id = current_user_id
-    for update;
-
-    if not found then
-        return false;
+    -- Verify the user is not the owner.
+    if public.is_group_owner(target_group_id) then
+        raise exception 'Group owners must transfer ownership before leaving.';
     end if;
 
-    if current_role = 'owner' then
-        raise exception 'Group owners must transfer ownership or delete the group before leaving.';
-    end if;
-
+    -- Remove the current user's membership.
     delete from public.group_members
     where group_id = target_group_id
       and user_id = current_user_id
-      and role = 'member';
+      and role = 'member'
+    returning user_id into removed_user_id;
 
-    return found;
+    if removed_user_id is null then
+        raise exception 'You are not a member of this group.';
+    end if;
+
+    return true;
 end;
-$$;
+$function$;
 
 
 -- 8. Transfer group ownership

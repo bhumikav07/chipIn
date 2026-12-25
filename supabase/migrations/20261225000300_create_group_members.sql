@@ -176,6 +176,9 @@ from public;
 grant execute on function public.shares_group_with(uuid)
 to authenticated;
 
+drop policy if exists "Users can view their own profile"
+on public.profiles;
+
 create policy "Users can view profiles of shared group members"
 on public.profiles
 for select
